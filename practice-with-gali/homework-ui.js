@@ -15,9 +15,15 @@ function getHomeworks(l){
  var b=(bank.b||[]).slice();
  return {a,b};
 }
+var homeworkPending=new Map();
 sheet=function(l){
  var pages=getHomeworks(l);
  var current="a";
+ function reportSave(text){var n=document.getElementById("hwSaveStatus");if(n&&n.textContent!==text)n.textContent=text}
+ function readAnswer(key){if(homeworkPending.has(key))return homeworkPending.get(key);try{return localStorage.getItem(key)||""}catch(e){return ""}}
+ function writeAnswer(key,value){try{localStorage.setItem(key,value);if(localStorage.getItem(key)!==value)throw Error();homeworkPending.delete(key);return true}catch(e){homeworkPending.set(key,value);return false}}
+ function questionsPending(){return pages[current].some((_,i)=>homeworkPending.has(storageKey(i)))}
+ function backupText(fields){return [l.name+" | דף "+(current==="a"?"1":"2"),"שם: __________",...Array.from(fields,f=>(+f.dataset.i+1)+". "+f.value)].join("\n")}
  function storageKey(i){return "homework:v2:"+l.name+":"+current+":"+i}
  function render(){
   var questions=pages[current];
@@ -26,6 +32,7 @@ sheet=function(l){
   h+="<div class='hw-buttons'><button id='hwA' class='"+(current==="a"?"active":"")+"'>דף 1: יסודות · "+pages.a.length+" משימות</button>";
   h+="<button id='hwB' class='"+(current==="b"?"active":"")+"'>דף 2: העמקה · "+pages.b.length+" משימות</button></div>";
   h+="<p class='note'>אפשר להקליד כאן או להדפיס. התשובות נשמרות במכשיר זה בלבד. כדי לשלוח למורה, שמרו את הדף כ-PDF והעלו אותו לטופס ההגשה המוסדי שבהמשך הדף.</p></div>";
+  h+="<p id='hwSaveStatus' role='status' class='note noprint'>התשובות נשמרות במכשיר זה בלבד. כדאי לגבות לפני מעבר למכשיר אחר.</p><button type='button' id='hwBackup' class='noprint'>הצגת תשובות להעתקה</button><textarea id='hwBackupText' class='noprint' readonly hidden aria-label='תשובות לגיבוי' rows='8' style='width:100%;box-sizing:border-box'></textarea>";
   h+="<article class='hw-page'><h2>תרגול עם גלי</h2><p class='hw-subject'>"+safeText(l.name)+"</p><h3>"+title+"</h3>";
   h+="<div class='hw-identity'><span>שם: ________________________</span><span>תאריך: ______________</span></div>";
   h+="<p class='hw-instructions'><strong>הוראות:</strong> קראו את כל המשימות. כתבו תשובות מלאות, והסבירו כשמבקשים מכם לנמק. זמן עבודה משתנה לפי השאלות והקצב שלכם. אם המורה ביקשה את שני הדפים, בצעו תחילה את דף 1 ואחריו את דף 2.</p>";
@@ -47,12 +54,17 @@ sheet=function(l){
   document.getElementById("hwB").onclick=()=>{if(current!=="b"){current="b";render()}};
   document.getElementById("hwPrint").onclick=()=>window.print();
   var fields=app.querySelectorAll(".hw-answer");
+  var backupBox=document.getElementById("hwBackupText");
+  document.getElementById("hwBackup").onclick=()=>{backupBox.value=backupText(fields);backupBox.hidden=false;backupBox.focus();backupBox.select();reportSave("העתיקו את התשובות המסומנות ושמרו עותק, או שלחו למייל המוסדי של גלי. התשובות לא נשלחו עדיין.")};
+  if(questionsPending())reportSave("יש תשובות שלא נשמרו במכשיר. העתיקו אותן לגיבוי לפני סגירת הדף.");
   fields.forEach(field=>{
-    var i=+field.dataset.i,stored=load(storageKey(i))||"",typed=app.querySelector("[data-typed='"+i+"']");
+    var i=+field.dataset.i,stored=readAnswer(storageKey(i)),typed=app.querySelector("[data-typed='"+i+"']");
     field.value=stored;
     if(typed)typed.textContent=stored;
     field.addEventListener("input",()=>{
-      save(storageKey(i),field.value);
+      var ok=writeAnswer(storageKey(i),field.value);
+      if(!backupBox.hidden)backupBox.value=backupText(fields);
+      reportSave(ok&&!questionsPending()?"נשמר במכשיר זה בלבד. עדיין לא נשלח.":"יש תשובות שלא נשמרו במכשיר. העתיקו אותן לגיבוי לפני סגירת הדף.");
       if(typed)typed.textContent=field.value;
     });
   });
