@@ -1,0 +1,27 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>בדיקת חיבור | תרגול עם גלי</title>
+<style>body{font:18px/1.65 system-ui,Arial;background:#fff8eb;color:#283448;margin:0;padding:18px}main{max-width:650px;margin:auto}section{background:#fff;border:1px solid #e1d8cc;border-radius:16px;padding:17px;margin:14px 0}h1{font-size:1.55em}h2{font-size:1.1em}button,a.action{border:0;border-radius:12px;padding:12px 16px;background:#2865ae;color:white;font:inherit;text-decoration:none;display:inline-block;cursor:pointer}button:disabled{opacity:.5}#result,#loginstate{background:#eef3fa;border-radius:10px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.small{font-size:.91em;color:#55616b}</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script></head><body><main>
+<h1>תרגול עם גלי: בדיקת חיבור השרת</h1><p class="small"><strong>לבדיקה שלך בלבד.</strong> אין לשלוח לתלמידים. אין צורך להקליד שמות או תשובות. מסך זה בודק התחברות וקריאה בלבד, ללא שמירה או הגשה.</p>
+<section><h2>1. בדיקת תגובת השרת</h2><p>לחצי לפתיחת תשובת Google בחלון חדש. אם השרת פעיל, אמור להופיע טקסט שמכיל <code>"ok":true</code>.</p><a class="action" href="https://script.google.com/macros/s/AKfycbwdQSwuT_QsbTWjPs2OrO1_1KMvBsfxLDp9utelyEyspdfDritJ-GOvZRoO6zCJKT4i/exec" target="_blank" rel="noopener">פתיחת תשובת השרת</a></section>
+<section><h2>2. כניסה עם חשבון הבדיקה</h2><p>התחברי באמצעות חשבון Google Workspace מאומת מדומיין בית הספר בלבד.</p><div id="signin"></div><div id="loginstate">טוען התחברות של Google...</div></section>
+<section><h2>3. בדיקת קריאה מאובטחת</h2><p>הבדיקה שולחת אסימון התחברות רק לשרת שהגדרת, עם הפעולה <code>load</code>. לא מתבצעת כתיבה או הגשת עבודה.</p><button type="button" id="check" disabled>בדיקת החיבור לשרת</button><div id="result">לא בוצעה בדיקה.</div></section>
+<p class="small">אם מופיעה הודעת CORS או Failed to fetch, הדפדפן לא הצליח לקרוא את תשובת Apps Script. אם מופיע not_allowed, בדקי את רשימת החשבונות המורשים. אין לשלוח צילומי מסך עם אסימונים או סודות.</p>
+</main><script>
+(function(){"use strict";
+var url="https://script.google.com/macros/s/AKfycbwdQSwuT_QsbTWjPs2OrO1_1KMvBsfxLDp9utelyEyspdfDritJ-GOvZRoO6zCJKT4i/exec",id="530367744946-5htjmebeb6i9ee8vbe5o2lpmqj0cic7p.apps.googleusercontent.com",token=null,button=document.getElementById("check"),result=document.getElementById("result"),message=document.getElementById("loginstate");
+function claims(t){try{var s=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(decodeURIComponent(escape(atob(s.padEnd(Math.ceil(s.length/4)*4,"=")))))}catch(e){return {}}}
+function credential(c){var d=claims(c.credential);if(d.aud!==id||d.hd!=="taded.org.il"||d.email_verified!==true){message.textContent="לא נבחר חשבון מוסדי מאומת ב־taded.org.il.";return}
+ token=c.credential;button.disabled=false;message.textContent="הכניסה זוהתה בדפדפן. אפשר להמשיך לשלב 3.";}
+var count=0;function start(){if(!window.google||!google.accounts||!google.accounts.id){if(++count<30){setTimeout(start,300)}else{message.textContent="שירות Google Sign-In לא נטען. נסי לפתוח ב־Chrome או Safari."}return}
+ google.accounts.id.initialize({client_id:id,callback:credential,auto_select:false});
+ google.accounts.id.renderButton(document.getElementById("signin"),{theme:"filled_blue",size:"large",text:"signin_with",locale:"he"});message.textContent="בחרי את חשבון הבדיקה המוסדי."}
+window.addEventListener("load",start);
+button.onclick=function(){if(!token)return;button.disabled=true;result.textContent="בודקת חיבור...";
+ var ctl=new AbortController(),timer=setTimeout(function(){ctl.abort()},15000);
+ fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"load",token:token}),signal:ctl.signal})
+ .then(function(r){return r.json()}).then(function(j){result.textContent=j.ok?"הצלחה: השרת אישר התחברות והחזיר תשובה. לא הוגשו עבודות.":"תשובת שרת: "+String(j.error||"שגיאה")})
+ .catch(function(e){result.textContent=e.name==="AbortError"?"לא התקבלה תשובה בזמן הבדיקה.":"הדפדפן לא הצליח לקרוא את תגובת השרת. ייתכן שמדובר בחסימת CORS. סוג שגיאה: "+e.name})
+ .finally(function(){clearTimeout(timer);button.disabled=false})
+};
+})();
+</script></body></html>
