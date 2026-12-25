@@ -25,6 +25,31 @@ sheet=function(l){
  function questionsPending(){return pages[current].some((_,i)=>homeworkPending.has(storageKey(i)))}
  function backupText(fields){return [l.name+" | דף "+(current==="a"?"1":"2"),"שם: __________",...Array.from(fields,f=>(+f.dataset.i+1)+". "+f.value)].join("\n")}
  function storageKey(i){return "homework:v2:"+l.name+":"+current+":"+i}
+ function exportText(fields){
+   var date=new Date().toLocaleDateString("he-IL");
+   var lines=["תרגול עם גלי",l.name,"דף "+(current==="a"?"1":"2"),"תאריך: "+date,"","עותק של התשובות מהדפדפן. הקובץ אינו מהווה אישור הגשה למורה.",""];
+   Array.from(fields).forEach(function(field,i){
+     lines.push((i+1)+". "+(pages[current][i]||"משימה")+"\nתשובה: "+field.value+"\n");
+   });
+   return lines.join("\n");
+ }
+ async function saveTextCopy(fields){
+   var txt=exportText(fields),base=(l.name+" דף "+(current==="a"?"1":"2")).replace(/[\\/:*?"<>|]/g,"-"),name="תרגול עם גלי - "+base+".txt";
+   var file=new File(["\ufeff",txt],name,{type:"text/plain;charset=utf-8"});
+   try {
+     if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
+       await navigator.share({files:[file],title:"עותק תשובות - תרגול עם גלי"});
+       reportSave("נפתח מסך השיתוף. ניתן לשמור את העותק בקבצים. העבודה עדיין לא הוגשה למורה.");
+       return;
+     }
+   }catch(err){
+     if(err&&err.name==="AbortError")return;
+   }
+   var url=URL.createObjectURL(file),a=document.createElement("a");
+   a.href=url;a.download=name;a.style.display="none";document.body.appendChild(a);a.click();
+   setTimeout(function(){a.remove();URL.revokeObjectURL(url)},2000);
+   reportSave("הופעלה הורדת עותק. בדקו בתיקיית ההורדות שהקובץ נשמר. העבודה עדיין לא הוגשה למורה.");
+ }
  function render(){
   var questions=pages[current];
   var title=current==="a"?"דף 1 | תרגול וביסוס":"דף 2 | המשך והעמקה";
@@ -32,7 +57,10 @@ sheet=function(l){
   h+="<div class='hw-buttons'><button id='hwA' class='"+(current==="a"?"active":"")+"'>דף 1: יסודות · "+pages.a.length+" משימות</button>";
   h+="<button id='hwB' class='"+(current==="b"?"active":"")+"'>דף 2: העמקה · "+pages.b.length+" משימות</button></div>";
   h+="<p class='note'>אפשר להקליד כאן או להדפיס. התשובות נשמרות במכשיר זה בלבד. כדי לשלוח למורה, שמרו את הדף כ-PDF והעלו אותו לטופס ההגשה המוסדי שבהמשך הדף.</p></div>";
-  h+="<p id='hwSaveStatus' role='status' class='note noprint'>התשובות נשמרות במכשיר זה בלבד. כדאי לגבות לפני מעבר למכשיר אחר.</p><button type='button' id='hwBackup' class='noprint'>הצגת תשובות להעתקה</button><textarea id='hwBackupText' class='noprint' readonly hidden aria-label='תשובות לגיבוי' rows='8' style='width:100%;box-sizing:border-box'></textarea>";
+  h+="<p id='hwSaveStatus' role='status' class='note noprint'>התשובות נשמרות במכשיר זה בלבד. כדאי לגבות לפני מעבר למכשיר אחר.</p>";
+  h+="<button type='button' id='hwTxt' class='big blue noprint' style='margin:8px 0;font-size:1.06rem;padding:12px'>הורדת עותק של התשובות למכשיר (ללא PDF)</button>";
+  h+="<p class='note noprint'>באייפון אפשר לבחור \u201eשמירה בקבצים\u201c בחלון השיתוף. הקובץ אינו נשלח למורה ולא מחליף את ההגשה.</p>";
+  h+="<button type='button' id='hwBackup' class='noprint'>הצגת תשובות להעתקה</button><textarea id='hwBackupText' class='noprint' readonly hidden aria-label='תשובות לגיבוי' rows='8' style='width:100%;box-sizing:border-box'></textarea>";
   h+="<article class='hw-page'><h2>תרגול עם גלי</h2><p class='hw-subject'>"+safeText(l.name)+"</p><h3>"+title+"</h3>";
   h+="<div class='hw-identity'><span>שם: ________________________</span><span>תאריך: ______________</span></div>";
   h+="<p class='hw-instructions'><strong>הוראות:</strong> קראו את כל המשימות. כתבו תשובות מלאות, והסבירו כשמבקשים מכם לנמק. זמן עבודה משתנה לפי השאלות והקצב שלכם. אם המורה ביקשה את שני הדפים, בצעו תחילה את דף 1 ואחריו את דף 2.</p>";
@@ -53,6 +81,7 @@ sheet=function(l){
   document.getElementById("hwA").onclick=()=>{if(current!=="a"){current="a";render()}};
   document.getElementById("hwB").onclick=()=>{if(current!=="b"){current="b";render()}};
   document.getElementById("hwPrint").onclick=()=>window.print();
+  document.getElementById("hwTxt").onclick=()=>saveTextCopy(app.querySelectorAll(".hw-answer"));
   var fields=app.querySelectorAll(".hw-answer");
   var backupBox=document.getElementById("hwBackupText");
   document.getElementById("hwBackup").onclick=()=>{backupBox.value=backupText(fields);backupBox.hidden=false;backupBox.focus();backupBox.select();reportSave("העתיקו את התשובות המסומנות ושמרו עותק, או שלחו למייל המוסדי של גלי. התשובות לא נשלחו עדיין.")};
