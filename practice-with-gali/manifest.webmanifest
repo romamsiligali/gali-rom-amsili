@@ -3,7 +3,7 @@
   "short_name": "תרגול גלי",
   "description": "לומדים ומתרגלים עם גלי. שפה, מדעים, תנ״ך והיסטוריה לתלמידי כיתה ו׳.",
   "id": "/gali-rom-amsili/practice-with-gali/",
-  "start_url": "/gali-rom-amsili/practice-with-gali/",
+  "start_url": "/gali-rom-amsili/practice-with-gali/?v=20261225c",
   "scope": "/gali-rom-amsili/practice-with-gali/",
   "display": "standalone",
   "background_color": "#f6f9ff",
