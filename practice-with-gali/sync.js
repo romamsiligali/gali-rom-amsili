@@ -7,7 +7,7 @@ var C=window.PWG_SYNC||{};
 if(!C.ENDPOINT||!C.CLIENT_ID)return;
 var SYNC_RE=/^(homework:v2:|stars:)/,TS="pwg:ts:",OWNER="pwg:owner",TOK="pwg:tok";
 var origSet=Storage.prototype.setItem,origGet=Storage.prototype.getItem,origRemove=Storage.prototype.removeItem;
-var ses=null,dirty={},serial=0,timer=null,retry=null,applying=false,pendingRefresh=false,state="out",bar,gisReady=false;
+var ses=null,verified=false,sending=false,dirty={},serial=0,timer=null,retry=null,applying=false,pendingRefresh=false,state="out",bar,gisReady=false;
 function store(){try{return window.localStorage}catch(e){return null}}
 function get(k){try{return origGet.call(store(),k)}catch(e){return null}}
 function set(k,v){try{origSet.call(store(),k,String(v))}catch(e){}}
@@ -22,6 +22,7 @@ function parseJwt(t){try{var p=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/
 function valid(){return ses&&ses.exp*1000>Date.now()+30000}
 function api(body){
  if(!valid()){setState("expired");return Promise.reject(new Error("expired"))}
+ if(body.action!=="load"&&!verified)return Promise.reject(new Error("auth"));
  body.token=ses.token;
  return fetch(C.ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(j){
   if(!j||!j.ok){if(j&&(j.error==="auth"||j.error==="not_allowed")){setState(j.error)}throw new Error(j&&j.error||"server")}
@@ -73,25 +74,24 @@ function onCredential(resp){
  accept(resp.credential,p);
 }
 function accept(tok,p){
- ses={token:tok,exp:p.exp,email:String(p.email||"").toLowerCase(),name:p.name,given:p.given_name};
+ var candidate={token:tok,exp:p.exp,email:String(p.email||"").toLowerCase(),name:p.name,given:p.given_name};
  var owner=get(OWNER),local=keys();
- if(local.length&&owner!==ses.email){
-  var msg=owner?"במכשיר יש תשובות של חשבון אחר. מעבר החשבון ימחק אותן מהמכשיר הזה. ודאו שהן נשמרו או גובו. האם להמשיך?":"נמצאו תשובות שנכתבו במכשיר לפני כניסה לחשבון. האם לשייך אותן לחשבון זה? ביטול יחזיר למסך הכניסה.";
-  if(!confirm(msg)){
-   try{sessionStorage.removeItem(TOK)}catch(e){}
-   ses=null;setState("out");return;
-  }
-  if(owner)clearLocal();
+ if(local.length&&owner&&owner!==candidate.email){
+  alert("במכשיר יש תשובות של חשבון אחר. היכנסו לחשבון הקודם, סנכרנו וגבו את התשובות, ורק אז התנתקו. לא נמחקו תשובות.");
+  try{sessionStorage.removeItem(TOK)}catch(e){}
+  ses=null;verified=false;setState("out");return;
  }
- set(OWNER,ses.email);
- state="connecting";renderBar();enhanceAll();
- pullMerge();
+ if(local.length&&!owner&&!confirm("נמצאו תשובות שנכתבו לפני כניסה לחשבון. האם לשייך אותן לחשבון זה?")){
+  try{sessionStorage.removeItem(TOK)}catch(e){}
+  ses=null;verified=false;setState("out");return;
+ }
+ ses=candidate;verified=false;state="connecting";renderBar();enhanceAll();pullMerge();
 }
 function clearLocal(){keys().forEach(function(k){del(k);del(TS+k)});dirty={}}
 function signOut(){
  var done=function(){
   try{sessionStorage.removeItem(TOK)}catch(e){}
-  clearLocal();del(OWNER);ses=null;
+  clearLocal();del(OWNER);ses=null;verified=false;
   try{google.accounts.id.disableAutoSelect()}catch(e){}
   state="out";renderBar();enhanceAll();
   try{window.stack=[];home()}catch(e){}
@@ -107,9 +107,9 @@ function signOut(){
  });
 }
 /* סנכרון */
-function schedule(){if(!valid())return;clearTimeout(timer);timer=setTimeout(function(){flush().catch(function(){})},1800)}
+function schedule(){if(!valid()||!verified)return;clearTimeout(timer);timer=setTimeout(function(){flush().catch(function(){})},1800)}
 function flush(){
- var ks=Object.keys(dirty);if(!ks.length||!valid())return Promise.resolve();
+ var ks=Object.keys(dirty);if(!ks.length)return Promise.resolve();if(!valid()||!verified)return Promise.reject(new Error("auth"));
  var items={},snapshot={};ks.forEach(function(k){var v=get(k);snapshot[k]=dirty[k];if(v!==null)items[k]={v:v,t:+get(TS+k)||Date.now()}});
  state="saving";renderBar();
  return api({action:"save",items:items}).then(function(){
@@ -119,13 +119,18 @@ function flush(){
   else{state="saved";renderBar()}
  },function(e){
   state=(state==="expired"||state==="auth"||state==="not_allowed")?state:"syncerr";renderBar();
+  enhanceAll();
   if(state==="syncerr"){clearTimeout(retry);retry=setTimeout(function(){flush().catch(function(){})},20000)}
   throw e;
  });
 }
 function pullMerge(){
  if(!valid())return;
+ var loadingSession=ses;
  api({action:"load"}).then(function(r){
+  if(ses!==loadingSession)return;
+  var savedOwner=get(OWNER);if(keys().length&&savedOwner&&savedOwner!==loadingSession.email){verified=false;ses=null;setState("out");return;}
+  set(OWNER,loadingSession.email);if(get(OWNER)!==loadingSession.email){ses=null;verified=false;setState("offline");return;}verified=true;
   var server=r.items||{},changed=false,push={};
   Object.keys(server).forEach(function(k){
    if(!SYNC_RE.test(k))return;
@@ -137,7 +142,8 @@ function pullMerge(){
   Object.keys(push).forEach(function(k){dirty[k]=++serial});
   if(Object.keys(push).length)flush().catch(function(){});else{state="saved";renderBar()}
   if(changed)refreshScreen();
- }).catch(function(){if(state==="connecting"||state==="in"||state==="saving"){state="syncerr";renderBar()}});
+  enhanceAll();
+ }).catch(function(){if(ses!==loadingSession)return;if(!verified){ses=null;try{sessionStorage.removeItem(TOK)}catch(e){}if(state!=="auth"&&state!=="not_allowed")state="offline";renderBar();enhanceAll();return;}if(state==="connecting"||state==="in"||state==="saving"){state="syncerr";renderBar()}});
 }
 function refreshScreen(){
  var a=document.activeElement;
@@ -147,7 +153,7 @@ function refreshScreen(){
 document.addEventListener("focusout",function(e){if(pendingRefresh&&e.target&&e.target.tagName==="TEXTAREA"){pendingRefresh=false;setTimeout(refreshScreen,50)}});
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&valid())pullMerge()});
 window.addEventListener("online",function(){flush().catch(function(){});pullMerge()});
-window.addEventListener("pagehide",function(){if(Object.keys(dirty).length&&valid()){try{var items={};Object.keys(dirty).forEach(function(k){items[k]={v:get(k),t:+get(TS+k)}});fetch(C.ENDPOINT,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"save",token:ses.token,items:items})})}catch(e){}}});
+window.addEventListener("pagehide",function(){if(Object.keys(dirty).length&&valid()&&verified){try{var items={};Object.keys(dirty).forEach(function(k){items[k]={v:get(k),t:+get(TS+k)}});fetch(C.ENDPOINT,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"save",token:ses.token,items:items})})}catch(e){}}});
 /* אזור הגשה */
 function lessonName(){var n=document.querySelector(".hw-subject");return n?n.textContent.trim():""}
 function pageNo(){var a=document.getElementById("hwA");return a&&/active/.test(a.className)?"1":"2"}
@@ -181,30 +187,41 @@ function enhance(b){
  var key=lastKey();var t=get(key);if(t)setStatus("נשלח בעבר ב־"+new Date(+t).toLocaleString("he-IL")+". אפשר לשלוח שוב גרסה מעודכנת.");
  updateSend();
 }
-function lastKey(){return "pwg:sent:"+lessonName()+":"+pageNo()}
+function lastKey(){return "pwg:sent:"+(ses&&verified?ses.email:"none")+":"+lessonName()+":"+pageNo()}
 function setStatus(t){var n=document.getElementById("pwgSendStatus");if(n)n.textContent=t}
 function updateSend(){
  var btn=document.getElementById("pwgSend");if(!btn)return;
- var signed=!!(ses&&valid());btn.disabled=!signed;
+ var signed=!!(ses&&valid()&&verified);btn.disabled=!signed||sending;
  var si=document.querySelector(".pwg-signin");
  if(si){var sg=signed?"1":"0";if(si.dataset.s===sg)return;si.dataset.s=sg;si.innerHTML="";if(!signed){var p=document.createElement("p");p.className="note";p.style.textAlign="right";p.textContent="כדי לשלוח, היכנסו קודם עם חשבון בית הספר.";si.appendChild(p);var d=document.createElement("div");si.appendChild(d);renderGoogleBtn(d)}}
 }
-function send(){
+async function submissionIdFor(principal,subject,lesson,page,answers){
+ if(!window.crypto||!crypto.subtle||!window.TextEncoder)throw new Error("secure_id_unavailable");
+ var payload=JSON.stringify([principal,subject,lesson,page,answers]);
+ var digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload));
+ return "s"+Array.from(new Uint8Array(digest)).map(function(b){return b.toString(16).padStart(2,"0")}).join("");
+}
+async function send(){
+ if(sending||!verified||!valid())return;
  var btn=document.getElementById("pwgSend"),ans=collect();
  if(!ans.some(function(x){return x.a.trim()})){setStatus("כתבו לפחות תשובה אחת לפני השליחה.");return}
- btn.disabled=true;setStatus("שולחים...");
- var l=lessonName(),pg=pageNo();
- btn.dataset.sid=btn.dataset.sid||newId();
- api({action:"submit",submissionId:btn.dataset.sid,subject:subjectName(l),lesson:l,page:pg,answers:ans}).then(function(r){
-  delete btn.dataset.sid;set(lastKey(),Date.now());btn.disabled=false;
-  setStatus("נשלח למורה בהצלחה ב־"+hhmm(new Date())+". אפשר להמשיך לתרגל.");
- },function(e){
-  btn.disabled=false;
-  setStatus(e.message==="expired"||e.message==="auth"?"הכניסה פגה. היכנסו שוב ושלחו שוב. התשובות שלכם שמורות.":"לא התקבל אישור שהעבודה נקלטה. התשובות נשמרו במכשיר. בדקו אם קיימת הגשה בגיליון לפני שליחה חוזרת, או השתמשו בדרך חלופית.");
- });
+ sending=true;btn.disabled=true;setStatus("שולחים...");
+ var l=lessonName(),pg=pageNo(),sub=subjectName(l),initialSession=ses;
+ try{
+  var sid=await submissionIdFor(initialSession.email,sub,l,pg,ans);
+  if(ses!==initialSession||!verified||!valid())throw new Error("auth");
+  var r=await api({action:"submit",submissionId:sid,subject:sub,lesson:l,page:pg,answers:ans});
+  if(ses!==initialSession)return;
+  if(l===lessonName()&&pg===pageNo()){
+   set(lastKey(),Date.now());
+   setStatus(r.duplicate?"העבודה כבר נקלטה אצל המורה. לא נשלחה כפילות.":"נשלח למורה בהצלחה ב־"+hhmm(new Date())+". אפשר להמשיך לתרגל.");
+  }
+ }catch(e){
+  if(ses===initialSession&&l===lessonName()&&pg===pageNo())setStatus(e.message==="expired"||e.message==="auth"?"הכניסה פגה. היכנסו שוב ושלחו שוב.":"לא התקבל אישור שהעבודה נקלטה. גבו את התשובות ונסו שוב.");
+ }finally{sending=false;updateSend();}
 }
 function fixTexts(){
- if(!(ses&&valid())||state==="connecting"||state==="syncerr")return;
+ if(!(ses&&valid()&&verified)||state==="connecting"||state==="syncerr")return;
  var n=document.getElementById("hwSaveStatus");
  if(n&&/במכשיר זה בלבד/.test(n.textContent)){
   n.textContent=n.textContent.replace("נשמר במכשיר זה בלבד. עדיין לא נשלח.","נשמר, ומסתנכרן עם החשבון שלך. עדיין לא נשלח למורה.").replace("התשובות נשמרות במכשיר זה בלבד. כדאי לגבות לפני מעבר למכשיר אחר.","התשובות נשמרות בחשבון שלך ומופיעות בכל מכשיר. עדיין לא נשלחו למורה.");
