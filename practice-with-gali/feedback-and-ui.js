@@ -58,7 +58,7 @@ function assignmentHub(){
   s.topics.forEach((t,ti)=>{
    h+="<p class='assignment-topic'>"+safeText(t.name)+"</p>";
    t.lessons.forEach((l,li)=>{
-    var label=l.status==='upcoming'?' · טרם נלמד':l.status==='future'?' · בהמשך':'';
+    var label=l.status==='learned'?' · נלמד בכיתה':l.status==='partial'?' · נלמד: '+(l.learnedPart||'חלק מהנושא'):l.status==='upcoming'?' · טרם נלמד':l.status==='future'?' · בהמשך':'';
     h+="<button class='opt' data-s='"+si+"' data-t='"+ti+"' data-l='"+li+"' aria-label='דפי עבודה בנושא "+safeText(l.name)+label+"'>"+safeText(l.name)+(label?"<small class='assignment-status'>"+label+"</small>":"")+"</button>";
    });
   });
@@ -113,7 +113,7 @@ subject=function(s){
  s.topics.forEach((t,ti)=>{
   h+="<div class='panel'><h3 style='margin:0 0 8px'>"+safeText(t.name)+"</h3>";
   t.lessons.forEach((l,li)=>{
-   var label=l.status==='upcoming'?'📚 השיעור הבא · טרם נלמד':l.status==='next'?'📖 שיעור חדש':l.status==='future'?'📖 בהמשך':l.status==='bridge'?'🌉 גשר קצר':'';
+   var label=l.status==='learned'?'✅ נלמד בכיתה':l.status==='partial'?'✅ נלמד: '+(l.learnedPart||'חלק מהנושא'):l.status==='upcoming'?'📚 השיעור הבא · טרם נלמד':l.status==='next'?'📖 שיעור חדש':l.status==='future'?'📖 בהמשך':l.status==='bridge'?'🌉 גשר קצר':'';
    h+="<button class='opt' data-t='"+ti+"' data-l='"+li+"'>"+safeText(l.name)+(label?"<small style='display:block;color:#7b58a4'>"+label+"</small>":"")+"</button>";
   });
   h+="</div>";
@@ -125,6 +125,8 @@ lesson=function(s,l){
  var st=load("stars:"+l.name)||"0";
  var h="<h2>"+safeText(l.name)+"</h2><div class='stars'>השיא האישי במכשיר הזה: "+st+" / "+l.quiz.length+"</div>";
  if(l.status==='upcoming')h+="<p class='panel' style='border:2px solid #e5ac45'><strong>השיעור הבא, טרם נלמד בכיתה.</strong> אפשר להכיר את הנושא ולהתכונן אליו.</p>";
+ if(l.status==='learned')h+="<p class='panel'><strong>✅ נלמד בכיתה.</strong> אפשר לחזור על החומר ולתרגל.</p>";
+ if(l.status==='partial')h+="<p class='panel'><strong>✅ נלמד בכיתה: "+safeText(l.learnedPart||'חלק מהנושא')+".</strong> יתר חלקי השיעור זמינים לעיון, אך לא סומנו כנלמדים.</p>";
  if(l.overview&&l.overview.length){
   h+="<div class='panel'><h3 style='margin:0 0 8px'>מה נלמד?</h3><ul style='padding-right:22px;margin:6px 0'>";
   l.overview.forEach(x=>h+="<li style='margin:5px 0'>"+safeText(x)+"</li>");h+="</ul>";
